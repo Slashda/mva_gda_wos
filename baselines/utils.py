@@ -1,0 +1,139 @@
+"""Outils communs de la piste A : chronomètre, erreurs, sauvegarde, projection sur le bord."""
+import os
+import sys
+import time
+import argparse
+
+import numpy as np
+
+BASELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASELINES_DIR)
+RESULTS_DIR = os.path.join(BASELINES_DIR, "results")
+FIG_DIR = os.path.join(ROOT_DIR, "figures")
+
+# Pour pouvoir importer wos.core (commun) depuis baselines/.
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+
+# ---------------------------------------------------------------- chronomètre
+class timer:
+    """Gestionnaire de contexte : `with timer() as t: ...` puis `t.elapsed` (secondes)."""
+
+    def __enter__(self):
+        self._t0 = time.perf_counter()
+        self.elapsed = 0.0
+        return self
+
+    def __exit__(self, *exc):
+        self.elapsed = time.perf_counter() - self._t0
+        return False
+
+
+# ---------------------------------------------------------------- erreurs
+def rmse(est, ref):
+    est, ref = np.asarray(est, float), np.asarray(ref, float)
+    return float(np.sqrt(np.mean((est - ref) ** 2)))
+
+
+def max_err(est, ref):
+    est, ref = np.asarray(est, float), np.asarray(ref, float)
+    return float(np.max(np.abs(est - ref)))
+
+
+def ci95(std, n):
+    """Demi-largeur de l'intervalle de confiance à 95 % de la moyenne de n tirages."""
+    return 1.96 * np.asarray(std, float) / np.sqrt(n)
+
+
+# ---------------------------------------------------------------- sauvegarde
+def save_results(name, **arrays):
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    path = os.path.join(RESULTS_DIR, name if name.endswith(".npz") else name + ".npz")
+    np.savez(path, **arrays)
+    print(f"[save] {path}")
+    return path
+
+
+def load_results(name):
+    path = os.path.join(RESULTS_DIR, name if name.endswith(".npz") else name + ".npz")
+    return dict(np.load(path, allow_pickle=True))
+
+
+# ---------------------------------------------------------------- géométrie
+def grad_sdf(sdf, x, delta=1e-6):
+    """Gradient de la SDF par différences centrées. x : (M, 2) -> (M, 2)."""
+    x = np.asarray(x, float)
+    ex = np.array([delta, 0.0])
+    ey = np.array([0.0, delta])
+    gx = (sdf(x + ex) - sdf(x - ex)) / (2 * delta)
+    gy = (sdf(x + ey) - sdf(x - ey)) / (2 * delta)
+    return np.stack([gx, gy], axis=1)
+
+
+def closest_point(sdf, x, delta=1e-6):
+    """Point du bord le plus proche : p = x - sdf(x) * grad sdf(x).
+
+    Exact pour une vraie SDF ; pour une union/différence faite avec min/max,
+    exact près du bord, ce qui suffit ici (on ne projette que des points à
+    distance O(h) ou O(eps) du bord).
+    """
+    x = np.asarray(x, float)
+    if x.shape[0] == 0:
+        return x.copy()
+    d = sdf(x)
+    gr = grad_sdf(sdf, x, delta)
+    # Normalisation : protège contre les plis de min/max où |grad| != 1.
+    nrm = np.linalg.norm(gr, axis=1, keepdims=True)
+    gr = gr / np.where(nrm > 0, nrm, 1.0)
+    return x - d[:, None] * gr
+
+
+# ---------------------------------------------------------------- WoS
+def get_wos_solver(variable_alpha=False):
+    """Renvoie une fonction solve_wos(problem, points, n_walks, eps, rng) -> dict.
+
+    Le dict doit contenir les mêmes clés que solve_em : mean, std, mean_steps, n_truncated.
+    On essaie d'abord wos/core.py (ou le module de B pour alpha variable) ;
+    sinon on se rabat sur baselines/wos_ref.py (alpha = 1, sigma = 0 seulement).
+    ADAPTER ICI les noms dès que core.py et le module de B existent.
+    """
+    if variable_alpha:
+        for mod, fn in [("wos.variable", "solve_wos"), ("wos.core", "solve_wos_variable")]:
+            try:
+                m = __import__(mod, fromlist=[fn])
+                return getattr(m, fn)
+            except (ImportError, AttributeError):
+                pass
+        return None
+    try:
+        from wos.core import solve_wos  # noqa: F401
+        return solve_wos
+    except (ImportError, AttributeError):
+        from wos_ref import solve_wos
+        return solve_wos
+
+
+# ---------------------------------------------------------------- scripts
+def parse_cli(description=""):
+    p = argparse.ArgumentParser(description=description)
+    p.add_argument("--plot-only", action="store_true", help="Refaire seulement la figure depuis results/.")
+    return p.parse_args()
+
+
+def apply_style():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    style = os.path.join(FIG_DIR, "style.mplstyle")
+    if os.path.exists(style):
+        plt.style.use(style)
+    return plt
+
+
+def save_fig(fig, name):
+    os.makedirs(FIG_DIR, exist_ok=True)
+    path = os.path.join(FIG_DIR, name if name.endswith(".pdf") else name + ".pdf")
+    fig.savefig(path, bbox_inches="tight")
+    print(f"[fig] {path}")
+    return path
