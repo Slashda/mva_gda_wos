@@ -1,0 +1,4 @@
+# Extra dependencies of track B (on top of the root requirements.txt)
+pandas>=2.0     # tables in the notebooks
+jupyter         # notebooks
+numba           # optional: 10-100x faster distance queries in repro/scenes.py (pure NumPy fallback)
