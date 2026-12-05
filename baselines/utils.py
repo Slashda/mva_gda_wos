@@ -89,29 +89,49 @@ def closest_point(sdf, x, delta=1e-6):
     return x - d[:, None] * gr
 
 
-# ---------------------------------------------------------------- WoS
-def get_wos_solver(variable_alpha=False):
-    """Renvoie une fonction solve_wos(problem, points, n_walks, eps, rng) -> dict.
+# ---------------------------------------------------------------- champs du Problem
+_DEFAULTS = {"f": 0.0, "g": 0.0, "alpha": 1.0, "sigma": 0.0, "lap_alpha": 0.0}
 
-    Le dict doit contenir les mêmes clés que solve_em : mean, std, mean_steps, n_truncated.
-    On essaie d'abord wos/core.py (ou le module de B pour alpha variable) ;
-    sinon on se rabat sur baselines/wos_ref.py (alpha = 1, sigma = 0 seulement).
-    ADAPTER ICI les noms dès que core.py et le module de B existent.
+
+def field_eval(problem, name, x):
+    """Évalue problem.<name>(x) ; un champ None (convention de wos/core.py) prend sa valeur par défaut :
+    alpha = 1, sigma = f = lap_alpha = 0, grad_alpha = 0 (forme (M, 2)). Un scalaire est accepté aussi."""
+    v = getattr(problem, name, None)
+    x = np.asarray(x, float)
+    if name == "grad_alpha":
+        return np.zeros((len(x), 2)) if v is None else np.asarray(v(x), float)
+    if v is None:
+        return np.full(len(x), _DEFAULTS[name])
+    if not callable(v):
+        return np.full(len(x), float(v))
+    return np.asarray(v(x), float)
+
+
+# ---------------------------------------------------------------- WoS
+def _wrap_result(r, n_walks):
+    """WoSResult de B -> dict au format de solve_em (std = écart-type d'une marche)."""
+    return dict(mean=np.asarray(r.value), std=np.asarray(r.stderr) * np.sqrt(n_walks),
+                mean_steps=np.asarray(r.steps), n_truncated=int(r.info.get("capped", 0)))
+
+
+def get_wos_solver(variable_alpha=False):
+    """Renvoie solve_wos(problem, points, n_walks, eps, rng) -> dict(mean, std, mean_steps, n_truncated).
+
+    alpha constant  : wos.core_ext.solve (B, s'appuie sur wos/core.py), sinon wos_ref.py.
+    alpha variable  : repro.delta_tracking.solve_dt (B), sinon None.
     """
     if variable_alpha:
-        for mod, fn in [("wos.variable", "solve_wos"), ("wos.core", "solve_wos_variable")]:
-            try:
-                m = __import__(mod, fromlist=[fn])
-                return getattr(m, fn)
-            except (ImportError, AttributeError):
-                pass
-        return None
+        try:
+            from repro.delta_tracking import solve_dt
+        except ImportError:
+            return None
+        return lambda p, pts, N, eps, rng: _wrap_result(solve_dt(p, pts, n_walks=N, eps=eps, rng=rng), N)
     try:
-        from wos.core import solve_wos  # noqa: F401
-        return solve_wos
-    except (ImportError, AttributeError):
+        from wos.core_ext import solve
+    except ImportError:
         from wos_ref import solve_wos
         return solve_wos
+    return lambda p, pts, N, eps, rng: _wrap_result(solve(p, pts, n_walks=N, eps=eps, rng=rng), N)
 
 
 # ---------------------------------------------------------------- scripts

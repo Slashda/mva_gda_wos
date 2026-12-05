@@ -9,7 +9,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.interpolate import RegularGridInterpolator
 
-from utils import closest_point
+from utils import closest_point, field_eval
 
 DIRECTIONS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
 
@@ -45,13 +45,13 @@ def build_system(problem, X, Y, h):
 
     # 3. Listes et second membre.
     rows, cols, vals = [], [], []
-    b = np.asarray(problem.f(P), float).copy()
+    b = np.asarray(field_eval(problem, "f", P), float).copy()
     diag = np.zeros(K)
 
     # 4. Les 4 directions.
     for di, dj in DIRECTIONS:
         d = np.array([di, dj], float)
-        a = problem.alpha(P + 0.5 * h * d) / h ** 2
+        a = field_eval(problem, "alpha", P + 0.5 * h * d) / h ** 2
         diag += a
         nb = idx[I + di, J + dj]
         inn = nb >= 0
@@ -59,10 +59,10 @@ def build_system(problem, X, Y, h):
         out = ~inn
         if np.any(out):
             Q = P[out] + h * d
-            b[out] += a[out] * problem.g(closest_point(problem.sdf, Q))
+            b[out] += a[out] * field_eval(problem, "g", closest_point(problem.sdf, Q))
 
     # 5. Absorption + diagonale.
-    diag += problem.sigma(P)
+    diag += field_eval(problem, "sigma", P)
     rows.append(k); cols.append(k); vals.append(diag)
 
     # 6. Assemblage (les doublons sont sommés).
@@ -86,7 +86,7 @@ def solve_fd(problem, n, bbox=None):
     inside = idx >= 0
     U[inside] = sol[idx[inside]]
     Pout = np.stack([X[~inside], Y[~inside]], axis=1)
-    U[~inside] = problem.g(closest_point(problem.sdf, Pout))
+    U[~inside] = field_eval(problem, "g", closest_point(problem.sdf, Pout))
 
     grid = dict(xs=X[:, 0].copy(), ys=Y[0, :].copy(), X=X, Y=Y, h=h, idx=idx)
     return U, grid

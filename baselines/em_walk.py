@@ -6,7 +6,7 @@ u(x) = E[ ∫ w f dt + w(τ) g(X_τ) ], avec w = exp(-∫ sigma dt).
 """
 import numpy as np
 
-from utils import closest_point
+from utils import closest_point, field_eval
 
 
 def _run_batch(problem, X0, h, rng, max_steps):
@@ -23,15 +23,15 @@ def _run_batch(problem, X0, h, rng, max_steps):
     for _ in range(max_steps):
         if len(ids) == 0:
             break
-        S[ids] += w * problem.f(X) * h
-        w *= np.exp(-problem.sigma(X) * h)
+        S[ids] += w * field_eval(problem, "f", X) * h
+        w *= np.exp(-field_eval(problem, "sigma", X) * h)
         xi = rng.standard_normal((len(ids), 2))
-        Xn = X + problem.grad_alpha(X) * h + (sq * np.sqrt(problem.alpha(X)))[:, None] * xi
+        Xn = X + field_eval(problem, "grad_alpha", X) * h + (sq * np.sqrt(field_eval(problem, "alpha", X)))[:, None] * xi
         steps[ids] += 1
 
         out = problem.sdf(Xn) >= 0
         if np.any(out):
-            S[ids[out]] += w[out] * problem.g(closest_point(problem.sdf, Xn[out]))
+            S[ids[out]] += w[out] * field_eval(problem, "g", closest_point(problem.sdf, Xn[out]))
             keep = ~out
             ids, X, w = ids[keep], Xn[keep], w[keep]
         else:
@@ -39,7 +39,7 @@ def _run_batch(problem, X0, h, rng, max_steps):
 
     n_trunc = len(ids)
     if n_trunc:  # marches tronquées : on projette et on ajoute g quand même
-        S[ids] += w * problem.g(closest_point(problem.sdf, X))
+        S[ids] += w * field_eval(problem, "g", closest_point(problem.sdf, X))
     return S, steps, n_trunc
 
 

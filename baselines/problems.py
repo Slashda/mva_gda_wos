@@ -26,8 +26,8 @@ def _zeros2(x):
     return np.zeros((len(x), 2))
 
 
-try:  # le contrat commun ; on garde les mêmes noms de champs
-    from wos.core import Problem
+try:  # Problem de B = wos.core.Problem + bbox, name (champs None = valeurs par défaut)
+    from wos.core_ext import Problem
 except ImportError:
     @dataclass
     class Problem:
