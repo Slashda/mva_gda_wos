@@ -43,25 +43,25 @@ if STYLE_PATH.exists():
 
 def make_room_problem(
     goal_center: Tuple[float, float] = (0.82, 0.82),
-    goal_radius: float = 0.11,
+    goal_radius: float = 0.05,
 ) -> Tuple[Problem, dict]:
     """
     Creates a 2D square room [0, 1]^2 with three interior obstacles and a circular goal.
     Dirichlet BCs: u = 0 on the goal boundary, u = 1 on outer walls and obstacles.
     """
     obstacles = [
-        {"type": "disk", "center": (0.35, 0.35), "radius": 0.09},
+        {"type": "disk", "center": (0.35, 0.35), "radius": 0.08},
         {"type": "disk", "center": (0.68, 0.42), "radius": 0.08},
-        {"type": "box", "center": (0.42, 0.74), "half_size": (0.14, 0.08)},
+        {"type": "box", "center": (0.42, 0.74), "half_size": (0.11, 0.10)},
     ]
 
     def room_sdf(x: Array) -> Array:
         return sdf_box(x, center=(0.5, 0.5), half_size=(0.5, 0.5))
 
     def obs_sdf(x: Array) -> Array:
-        d1 = sdf_disk(x, center=(0.35, 0.35), radius=0.09)
+        d1 = sdf_disk(x, center=(0.35, 0.35), radius=0.08)
         d2 = sdf_disk(x, center=(0.68, 0.42), radius=0.08)
-        d3 = sdf_box(x, center=(0.42, 0.74), half_size=(0.14, 0.08))
+        d3 = sdf_box(x, center=(0.42, 0.74), half_size=(0.11, 0.10))
         return csg_union(csg_union(d1, d2), d3)
 
     def goal_sdf(x: Array) -> Array:
@@ -201,8 +201,8 @@ def navigate_robot(
 def run_experiment_n1(fig_dir: Path) -> None:
     print("--- Running Experiment N1 (Room with obstacles) ---")
     pb, meta = make_room_problem()
-    walk_budgets = [16, 64, 256, 1024]
-    colors = ["#d95f02", "#7570b3", "#1b9e77", "#e7298a"]
+    walk_budgets = [1024, 2048,4096, 8192, 16384, 32768]
+    colors = [ "#1b9e77", "#e7298a","#5721d6", "#e79395", "#377eb8", "#fdb462"]
 
     results = {}
     for N in walk_budgets:
@@ -382,9 +382,9 @@ def run_experiment_n3(fig_dir: Path) -> None:
     # --- Plot N3 ---
     fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.6))
 
-    # Panel 1: Visual illustration of failure in a narrow corridor (W = 0.11 vs W = 0.24)
+    # Panel 1: Visual illustration of success (W = 0.36) vs failure (W = 0.11)
     ax0 = axes[0]
-    for idx_show, (W_show, y_offset) in enumerate([(0.24, 0.24), (0.11, -0.22)]):
+    for idx_show, (W_show, y_offset) in enumerate([(0.36, 0.21), (0.11, -0.22)]):
         meta_s, paths_s = sample_paths[W_show]
         x_min, x_max = meta_s["x_bounds"]
         rect = patches.Rectangle(
@@ -409,7 +409,7 @@ def run_experiment_n3(fig_dir: Path) -> None:
         ax0.text(0.5, 0.5 + W_show / 2 + y_offset + 0.025, f"Corridor $W={W_show:.2f}$ (green=goal, orange=fail)", ha="center", fontsize=9, fontweight="bold")
 
     ax0.set_xlim(0.08, 0.92)
-    ax0.set_ylim(0.08, 0.92)
+    ax0.set_ylim(0.11, 0.95)
     ax0.set_aspect("equal")
     ax0.set_xticks([])
     ax0.set_yticks([])
