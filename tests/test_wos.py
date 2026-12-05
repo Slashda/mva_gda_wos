@@ -8,7 +8,8 @@ from scipy import integrate
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from wos import geometry as geo, kernels as K, problems as P, solve  # noqa: E402
+from wos import geometry as geo, kernels as K, problems as P  # noqa: E402
+from wos.core_ext import solve  # noqa: E402
 from repro.problems import layered_material, manufactured_variable  # noqa: E402
 from repro.delta_tracking import solve_dt, sigma_prime  # noqa: E402
 

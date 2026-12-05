@@ -1,20 +1,25 @@
-"""2D signed distance functions (SDF) and CSG helpers.
+"""2D signed distance functions (SDF) as callables, built on the shared ``wos/core.py``.
 
-Convention (shared by the whole group)
---------------------------------------
+Convention (shared by the whole group, same as ``wos.core``)
+-------------------------------------------------------------
 * An SDF is a callable ``sdf(x) -> d`` with ``x`` of shape ``(N, 2)`` and ``d`` of shape ``(N,)``.
 * ``d < 0`` inside the domain, ``d > 0`` outside, ``|d|`` = distance to the boundary.
-* WoS only needs ``|sdf(x)|`` (radius of the largest empty ball) and the closest boundary
-  point (for the Dirichlet data); :func:`closest_point` gives it for any SDF.
 
-Exact SDFs are used for primitives (disk, box, segment, polygon). Boolean operations
-(union / intersection / difference) return a *lower bound* of the true distance in some
-regions, which is still safe for WoS: a smaller ball is still empty, the walk only takes
-a few more steps.
+``wos.core`` provides the primitives as functions of the points (``sdf_disk(x, center, radius)``,
+``sdf_box``, ``sdf_segment``, ``csg_*``, ``closest_boundary_point``). This module only wraps them
+into *callables* (``disk(center, radius) -> sdf``), which is what ``Problem.sdf`` expects, and adds
+shapes that ``wos.core`` does not have (annulus, polygon, comb, corridor, translate, ...).
+
+Boolean operations return a *lower bound* of the true distance in some regions, which is still
+safe for WoS: a smaller ball is still empty, the walk only takes a few more steps.
 """
 from __future__ import annotations
 
+from functools import reduce
+
 import numpy as np
+
+from . import core as _core
 
 __all__ = [
     "disk", "box", "annulus", "segment", "polygon", "capsule",
@@ -30,52 +35,32 @@ def _xy(x):
 
 # ----------------------------------------------------------------------------- primitives
 def disk(center=(0.0, 0.0), radius=1.0):
-    c = np.asarray(center, float)
-
-    def sdf(x):
-        return np.linalg.norm(_xy(x) - c, axis=1) - radius
-    return sdf
+    c = tuple(np.asarray(center, float))
+    return lambda x: _core.sdf_disk(_xy(x), c, radius)
 
 
 def box(lo=(0.0, 0.0), hi=(1.0, 1.0)):
-    """Axis-aligned rectangle [lo_x, hi_x] x [lo_y, hi_y] (exact SDF)."""
+    """Axis-aligned rectangle [lo_x, hi_x] x [lo_y, hi_y] (exact SDF, ``wos.core.sdf_box``)."""
     lo, hi = np.asarray(lo, float), np.asarray(hi, float)
-    c, h = 0.5 * (lo + hi), 0.5 * (hi - lo)
-
-    def sdf(x):
-        q = np.abs(_xy(x) - c) - h
-        outside = np.linalg.norm(np.maximum(q, 0.0), axis=1)
-        inside_ = np.minimum(np.max(q, axis=1), 0.0)
-        return outside + inside_
-    return sdf
+    c, h = tuple(0.5 * (lo + hi)), tuple(0.5 * (hi - lo))
+    return lambda x: _core.sdf_box(_xy(x), c, h)
 
 
 def annulus(center=(0.0, 0.0), r_in=0.5, r_out=1.0):
-    c = np.asarray(center, float)
-
-    def sdf(x):
-        r = np.linalg.norm(_xy(x) - c, axis=1)
-        return np.maximum(r - r_out, r_in - r)
-    return sdf
+    c = tuple(np.asarray(center, float))
+    return lambda x: _core.csg_difference(_core.sdf_disk(_xy(x), c, r_out), _core.sdf_disk(_xy(x), c, r_in))
 
 
 def segment(a, b):
     """Unsigned distance to the segment [a, b] (useful for thin obstacles / cracks)."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    ab = b - a
-    L2 = ab @ ab
-
-    def dist(x):
-        p = _xy(x) - a
-        t = np.clip(p @ ab / L2, 0.0, 1.0)
-        return np.linalg.norm(p - t[:, None] * ab, axis=1)
-    return dist
+    a, b = tuple(np.asarray(a, float)), tuple(np.asarray(b, float))
+    return lambda x: _core.sdf_segment(_xy(x), a, b, 0.0)
 
 
 def capsule(a, b, radius):
     """Thick segment (rounded rectangle) -- handy for walls / obstacles."""
-    d = segment(a, b)
-    return lambda x: d(x) - radius
+    a, b = tuple(np.asarray(a, float)), tuple(np.asarray(b, float))
+    return lambda x: _core.sdf_segment(_xy(x), a, b, radius)
 
 
 def polygon(vertices):
@@ -103,11 +88,11 @@ def polygon(vertices):
 
 # ----------------------------------------------------------------------------- CSG
 def union(*sdfs):
-    return lambda x: np.min([s(x) for s in sdfs], axis=0)
+    return lambda x: reduce(_core.csg_union, [s(x) for s in sdfs])
 
 
 def intersection(*sdfs):
-    return lambda x: np.max([s(x) for s in sdfs], axis=0)
+    return lambda x: reduce(_core.csg_intersection, [s(x) for s in sdfs])
 
 
 def complement(sdf):
@@ -115,8 +100,9 @@ def complement(sdf):
 
 
 def difference(a, *bs):
-    """a minus (b1 U b2 U ...) -- e.g. a room with obstacles."""
-    return intersection(a, *[complement(b) for b in bs])
+    """a minus (b1 U b2 U ...) -- e.g. a room with obstacles (``wos.core.csg_difference``)."""
+    ub = union(*bs)
+    return lambda x: _core.csg_difference(a(x), ub(x))
 
 
 def translate(sdf, offset):
@@ -155,11 +141,9 @@ def sdf_grad(sdf, x, h=1e-6):
 
 
 def closest_point(sdf, x, d=None):
-    """Projection of x on the zero level set: x - sdf(x) * grad(sdf)(x)."""
-    x = _xy(x)
-    if d is None:
-        d = sdf(x)
-    return x - d[:, None] * sdf_grad(sdf, x)
+    """Projection of x on the zero level set: ``wos.core.closest_boundary_point``
+    (x - sdf(x) grad sdf(x), central differences). ``d`` is accepted for compatibility and ignored."""
+    return _core.closest_boundary_point(sdf, _xy(x))
 
 
 def inside(sdf, x):

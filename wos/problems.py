@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import geometry as geo
-from .core_b import Problem
+from .core_ext import Problem
 
 PI = np.pi
 

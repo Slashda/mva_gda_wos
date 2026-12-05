@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from wos.core_b import Problem
+from wos.core_ext import Problem
 from wos import geometry as geo
 from .scenes import (Capsules, PrimSet, Scene, catmull_rom_bezier, polyline_segments, hsv,
                      circle_packing)

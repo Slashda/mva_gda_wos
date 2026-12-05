@@ -1,18 +1,28 @@
-r"""wos.core_b -- shared Walk-on-Spheres code for the group (2D, NumPy, CPU, vectorised by batches).
+r"""wos.core_ext -- extensions of the shared ``wos/core.py`` needed by track B (2D, NumPy, CPU).
 
-PDE (Sawhney et al. 2022, eq. 1, without drift):
+``wos/core.py`` (shared, written by C) is **not modified**. This module builds on it:
 
-    div(alpha grad u) - sigma u = -f    in Omega,        u = g    on dOmega.
+* :class:`Problem` *is* ``wos.core.Problem`` (subclass) with optional extra fields
+  (``exact_grad``, ``bbox``, ``name``, ``closest``, ``meta``) and helpers. Scalars given for
+  ``g``, ``f``, ``alpha``, ``sigma``, ``lap_alpha`` are wrapped into callables, so a track-B
+  problem can be passed as is to ``wos.core.solve_wos`` / ``wos.core.estimate_gradient``.
+* the closest-point projection is ``wos.core.closest_boundary_point``.
+* :func:`solve` complements ``wos.core.solve_wos`` with what the experiments of track B need:
+  screened Poisson (constant sigma), number of steps per walk (cost), standard errors, per-walk
+  samples, gradient with control variates for screened problems and the value control variate.
+  For plain Laplace / Poisson both solvers estimate the same quantity (see ``tests/test_interop.py``).
 
-This module handles **constant** coefficients (alpha, sigma scalars): Laplace, Poisson and
-screened Poisson, plus the gradient estimator and the control variates of Sawhney & Crane 2020.
+PDE (same convention as ``wos/core.py``):
+
+    -div(alpha grad u) + sigma u = f    in Omega,        u = g    on dOmega.
+
 Variable coefficients (delta tracking, weight windows) live in ``repro/delta_tracking.py`` and
-reuse the same :class:`Problem` interface.
+reuse the same :class:`Problem`.
 
 Typical use
 -----------
 >>> from wos import geometry as geo
->>> from wos.core_b import Problem, solve
+>>> from wos.core_ext import Problem, solve
 >>> pb = Problem(sdf=geo.box(), g=lambda x: x[:, 0])          # Laplace, u = x
 >>> res = solve(pb, [[0.3, 0.5]], n_walks=4096, grad=True)
 >>> res.value, res.stderr, res.grad
@@ -24,15 +34,37 @@ from typing import Callable, Optional, Union
 
 import numpy as np
 
+from . import core as _core
 from . import geometry as geo
 from . import kernels as K
 
 Field = Union[None, float, Callable[[np.ndarray], np.ndarray]]
 
-__all__ = ["Problem", "WoSResult", "solve", "trace_walk", "eval_field", "grid_points"]
+__all__ = ["Problem", "WoSResult", "solve", "trace_walk", "eval_field", "grid_points", "Const"]
 
 
 # =============================================================================== Problem
+class Const:
+    """A constant field as a callable (``Const(2.0)(x) -> [2., 2., ...]``).
+
+    Lets scalar coefficients be passed to code that calls ``problem.f(x)`` directly (the shared
+    ``wos.core`` solvers), while :attr:`Problem.constant_coefficients` can still tell that the
+    coefficient is constant."""
+
+    def __init__(self, value: float):
+        self.value = float(value)
+
+    def __call__(self, x):
+        return np.full(len(np.asarray(x, float).reshape(-1, 2)), self.value)
+
+    def __repr__(self):
+        return f"Const({self.value:g})"
+
+
+def _is_const(v) -> bool:
+    return v is None or isinstance(v, Const) or np.isscalar(v)
+
+
 def eval_field(v: Field, x: np.ndarray, default: float = 0.0) -> np.ndarray:
     """Evaluate a coefficient given as None / scalar / callable at points x (N, 2) -> (N,)."""
     if v is None:
@@ -43,37 +75,30 @@ def eval_field(v: Field, x: np.ndarray, default: float = 0.0) -> np.ndarray:
 
 
 @dataclass
-class Problem:
-    r"""Shared problem interface: ``Problem(sdf, alpha, grad_alpha, lap_alpha, sigma, f, g, exact=None)``.
+class Problem(_core.Problem):
+    r"""``wos.core.Problem`` + optional fields used by track B.
 
-    Every field is either ``None`` (default value), a scalar, or a vectorised callable
-    ``x (N,2) -> (N,)`` (``grad_alpha`` and ``exact_grad`` return ``(N,2)``).
+    Inherited (``wos.core``): sdf, g, f, alpha, grad_alpha, lap_alpha, sigma, exact.
+    Each field is ``None`` (default value), a scalar (wrapped into :class:`Const`) or a
+    vectorised callable ``x (N,2) -> (N,)`` (``grad_alpha`` and ``exact_grad`` return ``(N,2)``).
 
-    sdf        : signed distance, < 0 inside (see ``wos.geometry``)
-    alpha      : diffusion coefficient > 0             (default 1)
-    grad_alpha : gradient of alpha                     (needed by delta tracking)
-    lap_alpha  : Laplacian of alpha                    (needed by delta tracking)
-    sigma      : absorption / screening >= 0           (default 0)
-    f          : source term                            (default 0)
-    g          : Dirichlet data, evaluated at the closest boundary point
-    exact      : exact solution if known (tests, error plots)
     exact_grad : exact gradient if known
     bbox       : (xmin, xmax, ymin, ymax) used for plots / grids / bounds on sigma'
-    closest    : optional exact closest-point map (default: projection along grad sdf)
+    name       : label
+    closest    : optional exact closest-point map (default: ``wos.core.closest_boundary_point``)
+    meta       : free dict (e.g. ``sigma_prime_bounds`` for delta tracking)
     """
-    sdf: Callable
-    alpha: Field = None
-    grad_alpha: Optional[Callable] = None
-    lap_alpha: Optional[Callable] = None
-    sigma: Field = None
-    f: Field = None
-    g: Field = None
-    exact: Optional[Callable] = None
     exact_grad: Optional[Callable] = None
     bbox: tuple = (0.0, 1.0, 0.0, 1.0)
     name: str = ""
     closest: Optional[Callable] = None
     meta: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        for name in ("g", "f", "alpha", "sigma", "lap_alpha"):
+            v = getattr(self, name)
+            if v is not None and not callable(v):
+                setattr(self, name, Const(v))
 
     # --- convenience evaluators ------------------------------------------------
     def alpha_(self, x):
@@ -90,14 +115,14 @@ class Problem:
 
     def grad_alpha_(self, x):
         if self.grad_alpha is None:
-            if callable(self.alpha):
+            if not _is_const(self.alpha):
                 raise ValueError("alpha is variable: grad_alpha must be provided")
             return np.zeros((len(x), 2))
         return np.asarray(self.grad_alpha(x), float).reshape(len(x), 2)
 
     def lap_alpha_(self, x):
         if self.lap_alpha is None:
-            if callable(self.alpha):
+            if not _is_const(self.alpha):
                 raise ValueError("alpha is variable: lap_alpha must be provided")
             return np.zeros(len(x))
         return eval_field(self.lap_alpha, x)
@@ -105,7 +130,7 @@ class Problem:
     def closest_(self, x, d=None):
         if self.closest is not None:
             return self.closest(x)
-        return geo.closest_point(self.sdf, x, d)
+        return _core.closest_boundary_point(self.sdf, np.asarray(x, float).reshape(-1, 2))
 
     def boundary_value(self, x, d=None):
         """g at the closest boundary point (what a walk 'grabs' in the epsilon-shell)."""
@@ -113,11 +138,11 @@ class Problem:
 
     @property
     def constant_coefficients(self) -> bool:
-        return not callable(self.alpha) and not callable(self.sigma)
+        return _is_const(self.alpha) and _is_const(self.sigma)
 
     @property
     def has_source(self) -> bool:
-        return self.f is not None and not (np.isscalar(self.f) and self.f == 0)
+        return self.f is not None and not (isinstance(self.f, Const) and self.f.value == 0)
 
 
 def grid_points(problem: Problem, n: int = 64, bbox=None):
@@ -148,7 +173,7 @@ class WoSResult:
 # =============================================================================== walks
 def _check_constant(problem: Problem):
     if not problem.constant_coefficients:
-        raise ValueError("wos.core_b.solve handles constant alpha / sigma only; "
+        raise ValueError("wos.core_ext.solve handles constant alpha / sigma only; "
                          "use repro.delta_tracking.solve_dt for variable coefficients")
     a = float(eval_field(problem.alpha, np.zeros((1, 2)), 1.0)[0])
     s = float(eval_field(problem.sigma, np.zeros((1, 2)), 0.0)[0])

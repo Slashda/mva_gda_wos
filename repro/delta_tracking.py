@@ -34,7 +34,7 @@ import numpy as np
 from scipy import special as sp
 
 from wos import kernels as K
-from wos.core_b import Problem, WoSResult
+from wos.core_ext import Problem, WoSResult
 
 __all__ = ["sigma_prime", "sigma_prime_bounds", "choose_sigma_bar", "solve_dt", "trace_dt_walk"]
 
@@ -196,7 +196,7 @@ def solve_dt(pb: Problem, x, n_walks: int = 1024, eps: float = 1e-4, sigma_bar=N
         grad U(x0) ~ lam0/(R0 I1(lam0)) (U(z) - c) nu_z + (2R0/3) rho(y) (h(y) - c_h) nu_y
       with h(y) = f'(y) + (sb - sigma'(y)) U(y), rho = |grad G^sb|/|grad G^0| <= 1 and leave-one-out
       constants c, c_h (control variates). Then grad u = grad U / sqrt(a) - U grad a / (2 a^{3/2}).
-    Returns a :class:`wos.core_b.WoSResult`; ``steps`` = mean number of distance queries per estimate
+    Returns a :class:`wos.core_ext.WoSResult`; ``steps`` = mean number of distance queries per estimate
     (all branches and split copies included: it is the cost).
     """
     t0 = time.perf_counter()

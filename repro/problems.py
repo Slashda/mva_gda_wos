@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 from wos import geometry as geo
-from wos.core_b import Problem
+from wos.core_ext import Problem
 
 PI = np.pi
 

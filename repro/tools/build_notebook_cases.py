@@ -35,7 +35,7 @@ code(r"""
 import time, numpy as np, pandas as pd, matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.colors import TwoSlopeNorm
-from wos import solve
+from wos.core_ext import solve
 from wos.plotting import use_style, savefig, SERIES, INK, INK2, SEQ, DIV, fit_loglog
 from repro.scenes import render, Capsules, polyline_segments, HAVE_NUMBA
 from repro import paper_scenes as PS

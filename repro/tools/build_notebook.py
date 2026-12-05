@@ -36,30 +36,32 @@ md(r"""
 ### Organisation du code
 
 ```
-wos/                    helpers communs (le futur wos/core.py de la séance commune)
-  geometry.py           SDF 2D : disque, boîte, polygone, CSG, peigne, couloir, closest_point
+wos/
+  core.py               module COMMUN (C) : Problem, sdf_*, csg_*, closest_boundary_point, solve_wos, estimate_gradient
+  core_ext.py           extensions de B : Problem (sous-classe de core.Problem), solve() = WoS Laplace / Poisson /
+                        écranté + nombre de pas + gradient + variables de contrôle
+  geometry.py           SDF 2D sous forme de fonctions (enveloppes de core.sdf_* / csg_*) + polygone, peigne, couloir
   kernels.py            fonctions de Green / noyaux de Poisson (harmonique et Yukawa) + échantillonneurs exacts
-  core.py               interface Problem(...), solve() = WoS Laplace / Poisson / écranté + gradient + variables de contrôle
   problems.py           problèmes tests à solution exacte (pour A, B et C)
   plotting.py           style des figures, champs, marches, pentes log-log
 repro/                  piste B
   problems.py           matériau stratifié (référence), solution manufacturée α, σ, f variables
   delta_tracking.py     solve_dt() : WoS delta tracking à α variable, weight windows, gradient
-tests/test_wos.py       tests unitaires (python -m pytest -q tests/)
+tests/                  tests unitaires (python -m pytest -q tests/), dont test_interop.py : core.py <-> core_ext.py
 ```
 
 ### Conventions (à garder lors de la mise en commun)
 
-* **EDP** (convention de l'article 2022, éq. 1, sans dérive) : $\nabla\cdot(\alpha\nabla u) - \sigma u = -f$ dans $\Omega$, $u = g$ sur $\partial\Omega$. Attention : l'article 2020 écrit $\Delta u = f$ (signe opposé).
+* **EDP** (convention de l'article 2022, éq. 1, sans dérive, la même que `wos/core.py`) : $\nabla\cdot(\alpha\nabla u) - \sigma u = -f$ dans $\Omega$, $u = g$ sur $\partial\Omega$. Attention : l'article 2020 écrit $\Delta u = f$ (signe opposé).
 * **SDF** : `sdf(x)` avec `x` de forme `(N, 2)`, négative à l'intérieur. Tous les champs (`alpha`, `f`, `g`, …) sont des fonctions vectorisées `(N,2) -> (N,)`, ou un scalaire, ou `None`.
-* **Interface** : `Problem(sdf, alpha, grad_alpha, lap_alpha, sigma, f, g, exact=None)` comme dans le plan, plus quelques champs optionnels (`exact_grad`, `bbox`, `name`, `closest`, `meta`).
+* **Interface** : le `Problem` commun de `wos/core.py`, `Problem(sdf, g, f, alpha, grad_alpha, lap_alpha, sigma, exact)`. `wos.core_ext.Problem` en hérite et ajoute quelques champs optionnels (`exact_grad`, `bbox`, `name`, `closest`, `meta`) : un problème de B se passe tel quel à `wos.core.solve_wos`.
 * Les marches sont vectorisées par lots (`batch_size`) : toutes les marches vivantes avancent d'un pas à chaque itération NumPy.
 """)
 
 code(r"""
 import time, numpy as np, pandas as pd, matplotlib.pyplot as plt
 from wos import geometry as geo, kernels as K, problems as TP
-from wos.core_b import Problem, solve, trace_walk, grid_points
+from wos.core_ext import Problem, solve, trace_walk, grid_points
 from wos.plotting import use_style, savefig, plot_field, draw_walk, fit_loglog, ref_slope, SERIES, INK, INK2, DIV
 from repro.problems import layered_material, manufactured_variable, checker_material
 from repro.delta_tracking import solve_dt, sigma_prime, sigma_prime_bounds, choose_sigma_bar, trace_dt_walk
