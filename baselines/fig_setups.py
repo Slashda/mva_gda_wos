@@ -3,7 +3,7 @@
 (a) C1 : disque, alpha variable, 50 points de requête (mêmes points que exp_c1).
 (b) C3 : disque chauffé, point (0,8 ; 0), une marche WoS.
 (c) C2 : peigne (4 dents, w = 0,02), nœuds de la grille FD n = 17, ligne y = 0,55.
-(d) C4 : couloir en L (w = 0,04), but, 10 départs, nœuds de la grille n = 32.
+(d) C4 : couloir droit de N3 (W = 0,11), but, 5 départs, nœuds de la grille n = 16.
 """
 import numpy as np
 
@@ -120,18 +120,20 @@ def panel_c(ax):
     return int(inside.sum())
 
 
-def panel_d(ax, w=0.04, n=32):
-    p, starts, gc, gr = exp_c4.corridor_fallback(w)
-    X, Y, Wl = _field(p.sdf_walls, (0, 1, 0, 1), n=600)
-    _, _, G = _field(p.sdf_goal, (0, 1, 0, 1), n=600)
-    ax.contour(X, Y, Wl, levels=[0], colors=COLD, linewidths=LW)                # murs (g = 0)
-    ax.contourf(X, Y, G, levels=[-10, 0], colors=[HOT], zorder=2)               # but (g = 1)
-    xs, n_inside = _grid_nodes(ax, n, sdf=p.sdf)
-    ax.scatter(starts[:, 0], starts[:, 1], s=1.5, color=PTS, linewidths=0, zorder=4)
-    _setup(ax, "d", (0.05, 0.92, 0.08, 0.9))
-    # nombre de nœuds dans la largeur de la branche horizontale
-    yb = 0.15
-    return int(np.sum(np.abs(xs - yb) < w / 2)), n_inside
+def panel_d(ax, w=0.11, n=16):
+    """Couloir droit de N3 (Rayan), largeur w, avec les 5 départs de exp_c4 et la grille FD n.
+    Avec w = 0,11 et n = 16 (W/h = 1,65), FD échoue : gradient nul au départ."""
+    pb, meta = exp_c4.make_corridor_problem(width=w, length=exp_c4.LENGTH)
+    starts = meta["start"] + np.outer(exp_c4.OFFSETS * w, [0, 1])
+    X, Y, D = _field(pb.sdf, (0, 1, 0, 1), n=800)
+    _, _, G = _field(meta["goal_sdf"], (0, 1, 0, 1), n=800)
+    ax.contour(X, Y, D, levels=[0], colors=COLD, linewidths=LW)                 # murs
+    ax.contourf(X, Y, G, levels=[-10, 0], colors=[HOT], zorder=2)               # but
+    xs, n_inside = _grid_nodes(ax, n, sdf=pb.sdf)
+    ax.scatter(starts[:, 0], starts[:, 1], s=1.5, color=PTS, linewidths=0, zorder=5)
+    x0, x1 = meta["x_bounds"]
+    _setup(ax, "d", (x0 - 0.03, x1 + 0.03, 0.5 - 0.42, 0.5 + 0.42))
+    return int(np.sum(np.abs(xs - 0.5) < w / 2)), n_inside
 
 
 def main():
@@ -144,7 +146,7 @@ def main():
     fig.subplots_adjust(left=0.01, right=0.99, bottom=0.01, top=0.99, wspace=0.06, hspace=0.06)
     save_fig(fig, "setups")
     print(f"(b) graine {seed}, {nsteps} cercles ; (c) nœuds n=17 dans une dent : {n_in_teeth} ; "
-          f"(d) nœuds n=32 dans la largeur du couloir : {n_across}, nœuds intérieurs : {n_inside}")
+          f"(d) rangées de nœuds dans la largeur du couloir : {n_across}, nœuds intérieurs : {n_inside}")
 
 
 if __name__ == "__main__":

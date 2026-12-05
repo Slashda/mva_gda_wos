@@ -59,28 +59,54 @@ def run():
             print(f"{method:3s} param={v:.0e}  biais={bias:+.2e} ± {ci:.1e}  pas={steps:8.1f}  N={N}  t={t:.1f}s")
         out[method] = np.array(rows)
     save_results(NAME, em=out["em"], wos=out["wos"], point=POINT)
+    for k, v in slopes(load_results(NAME)).items():
+        print(f"{k} = {v:.2f}")
+
+
+def slopes(d):
+    """Pentes log-log sur les points où le biais est résolu (biais > 5 IC)."""
+    out = {}
+    for key in ("em", "wos"):
+        a = d[key]
+        par, bias, ci, steps = a[:, 0], np.abs(a[:, 1]), a[:, 2], a[:, 3]
+        ok = bias > 5 * ci
+        if ok.sum() >= 2:
+            out[f"{key}_bias_vs_param"] = np.polyfit(np.log(par[ok]), np.log(bias[ok]), 1)[0]
+        if key == "em":
+            out["em_steps_vs_h"] = np.polyfit(np.log(par), np.log(steps), 1)[0]
+        else:
+            out["wos_steps_vs_log_inv_eps"] = np.polyfit(np.log(1 / par), steps, 1)[0]
+    return out
 
 
 def plot():
     d = load_results(NAME)
     plt = apply_style()
-    fig, ax = plt.subplots(figsize=(5, 4))
-    for key, label, fmt, pname in [("em", "Euler-Maruyama", "o-", "h"), ("wos", "WoS", "s-", "ε")]:
+    plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "legend.fontsize": 6.5,
+                         "xtick.labelsize": 7, "ytick.labelsize": 7, "lines.markersize": 3.5})
+    fig, ax = plt.subplots(figsize=(3.3, 2.4))
+    for key, label, fmt, pname in [("em", "Euler–Maruyama", "o-", "$h$"), ("wos", "WoS", "s-", r"$\varepsilon$")]:
         a = d[key]
         par, bias, ci, steps = a[:, 0], np.abs(a[:, 1]), a[:, 2], a[:, 3]
         resolved = bias > 5 * ci
         line, = ax.plot(steps[resolved], bias[resolved], fmt, label=label)
-        ax.errorbar(steps[resolved], bias[resolved], yerr=ci[resolved], fmt="none", ecolor=line.get_color(), capsize=3)
-        if np.any(~resolved):   # biais non résolu : on trace l'IC comme borne supérieure
+        ax.errorbar(steps[resolved], bias[resolved], yerr=ci[resolved], fmt="none", ecolor=line.get_color(),
+                    capsize=2, lw=0.8)
+        if np.any(~resolved):   # biais non résolu : on trace max(|biais|, IC) comme borne supérieure
             ax.plot(steps[~resolved], np.maximum(bias[~resolved], ci[~resolved]), "v", color=line.get_color(),
-                    mfc="none", label=f"{label} (borne sup., biais < IC)")
-        for x, y, v in zip(steps, np.maximum(bias, ci), par):
-            ax.annotate(f"{pname}={v:.0e}", (x, y), textcoords="offset points", xytext=(4, 4), fontsize=7)
+                    mfc="none", label=f"{label} (upper bound)")
+        for i, (x, y, v) in enumerate(zip(steps, np.maximum(bias, ci), par)):
+            m, e = f"{v:.0e}".split("e")
+            val = f"10^{{{int(e)}}}" if m == "1" else rf"{m}\times 10^{{{int(e)}}}"
+            # étiquettes des points WoS non résolus voisins : alternées dessus / dessous
+            off = (3, -8) if (key == "wos" and not resolved[i] and i % 2 == 0) else (3, 3)
+            ax.annotate(f"{pname}$={val}$", (x, y), textcoords="offset points", xytext=off, fontsize=5.5)
     ax.set_xscale("log"); ax.set_yscale("log")
-    ax.set_xlabel("nombre moyen de pas par marche")
-    ax.set_ylabel(r"$|$biais$|$ en $x=(0{,}8;\,0)$")
-    ax.set_title("Disque chauffé : biais contre coût")
-    ax.legend(fontsize=8)
+    ax.set_ylim(bottom=ax.get_ylim()[0] / 2); ax.set_xlim(right=ax.get_xlim()[1] * 2.5)   # place pour les étiquettes
+    ax.set_xlabel("mean steps per walk")
+    ax.set_ylabel(r"$|$bias$|$ at $x = (0.8, 0)$")
+    ax.legend(frameon=False, loc="lower right", handlelength=1.5)
+    fig.tight_layout()
     save_fig(fig, "c3_bias_cost")
 
 
