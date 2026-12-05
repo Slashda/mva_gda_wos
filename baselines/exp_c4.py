@@ -34,6 +34,7 @@ def corridor_fallback(w):
     p = Problem(sdf=lambda x: sdf_minus(walls(x), goal(x)),
                 g=lambda x: np.where(np.abs(goal(x)) < np.abs(walls(x)), 1.0, 0.0),
                 bbox=(0.0, 1.0, 0.0, 1.0), name=f"corridor_w{w}")
+    p.sdf_walls, p.sdf_goal = walls, goal          # pour les figures
     starts = np.stack([np.linspace(x0 + 0.03, x0 + 0.2, N_STARTS),
                        yb + np.linspace(-w / 4, w / 4, N_STARTS)], axis=1)
     return p, starts, goal_c, goal_r

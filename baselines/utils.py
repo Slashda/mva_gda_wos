@@ -111,7 +111,8 @@ def field_eval(problem, name, x):
 def _wrap_result(r, n_walks):
     """WoSResult de B -> dict au format de solve_em (std = écart-type d'une marche)."""
     return dict(mean=np.asarray(r.value), std=np.asarray(r.stderr) * np.sqrt(n_walks),
-                mean_steps=np.asarray(r.steps), n_truncated=int(r.info.get("capped", 0)))
+                mean_steps=np.asarray(r.steps), n_truncated=int(r.info.get("capped", 0)),
+                sigma_bar=float(r.info.get("sigma_bar", np.nan)))
 
 
 def get_wos_solver(variable_alpha=False):

@@ -9,9 +9,9 @@ SEED = 2
 W, N_TEETH = 0.02, 4
 Y_LINE = 0.55
 M = 50
-N_REF = 100_000
+N_REF = 400_000
 EPS_REF = 1e-6
-NS_FD = [17, 33, 65, 129, 257, 513]
+NS_FD = [9, 17, 33, 65, 129, 257, 513, 1025]
 NS_PROFILE = [17, 65, 513]
 NAME = "c2_comb"
 
@@ -24,7 +24,9 @@ def run():
     with timer() as t:
         r = get_wos_solver()(p, pts, N_REF, EPS_REF, rng)
     ref, ref_ci = r["mean"], ci95(r["std"], N_REF)
-    print(f"référence WoS : t={t.elapsed:.1f}s, IC max={ref_ci.max():.1e}, pas moyens={r['mean_steps'].mean():.1f}")
+    t_ref, ref_steps = t.elapsed, float(r["mean_steps"].mean())
+    print(f"référence WoS : t={t_ref:.1f}s ({t_ref / M:.3f}s par point), "
+          f"IC max={ref_ci.max():.1e}, pas moyens={ref_steps:.1f}")
 
     errs, times, ratios, profiles = [], [], [], {}
     for n in NS_FD:
@@ -35,37 +37,42 @@ def run():
         profiles[f"profile_{n}"] = u
         print(f"FD n={n:>4d}  w/h={ratios[-1]:5.2f}  err max={errs[-1]:.2e}  t={t.elapsed:.2f}s")
 
-    save_results(NAME, points=pts, ref=ref, ref_ci=ref_ci, ns=NS_FD, errs=errs, times=times,
-                 w_over_h=ratios, w=W, n_teeth=N_TEETH, **profiles)
+    save_results(NAME, points=pts, ref=ref, ref_ci=ref_ci, t_ref=t_ref, ref_steps=ref_steps,
+                 ns=NS_FD, errs=errs, times=times, w_over_h=ratios, w=W, n_teeth=N_TEETH,
+                 **profiles)
 
 
 def plot():
     d = load_results(NAME)
     plt = apply_style()
+    plt.rcParams.update({"font.size": 8, "axes.labelsize": 8, "legend.fontsize": 7,
+                         "xtick.labelsize": 7, "ytick.labelsize": 7, "lines.markersize": 3.5})
 
-    fig, ax = plt.subplots(figsize=(5, 4))
+    fig, ax = plt.subplots(figsize=(3.3, 2.4))
     ax.loglog(d["w_over_h"], d["errs"], "o-")
     for x, y, n in zip(d["w_over_h"], d["errs"], d["ns"]):
-        ax.annotate(f"n={n}", (x, y), textcoords="offset points", xytext=(4, 4), fontsize=7)
-    ax.axvline(1.0, ls=":", color="gray", lw=1)
-    ax.axhline(d["ref_ci"].max(), ls="--", color="gray", lw=1, label="IC 95 % de la référence")
-    ax.set_xlabel("$w/h$ (largeur de dent / pas de grille)")
-    ax.set_ylabel("erreur max de FD sur la ligne")
-    ax.set_title(f"Peigne, w = {float(d['w'])}")
-    ax.legend(fontsize=8)
+        ax.annotate(f"n={n}", (x, y), textcoords="offset points", xytext=(3, 3), fontsize=6)
+    ax.axvline(1.0, ls=":", color="gray", lw=0.8)
+    ax.axhline(d["ref_ci"].max(), ls="--", color="gray", lw=0.8, label="95% CI of the reference")
+    ax.set_ylim(top=2.5)                                   # place pour les étiquettes n=...
+    ax.set_xlim(right=d["w_over_h"].max() * 2.2)
+    ax.set_xlabel("$w/h$ (tooth width / grid step)")
+    ax.set_ylabel("max FD error on the line")
+    ax.legend(frameon=False)
+    fig.tight_layout()
     save_fig(fig, "c2_comb_error")
 
-    fig, ax = plt.subplots(figsize=(6, 4))
+    fig, ax = plt.subplots(figsize=(3.3, 2.4))
     x = d["points"][:, 0]
-    ax.plot(x, d["ref"], "k-", lw=2, label="WoS (référence)")
-    ax.fill_between(x, d["ref"] - d["ref_ci"], d["ref"] + d["ref_ci"], color="k", alpha=0.2)
+    ax.plot(x, d["ref"], "k-", lw=1.5, label="WoS (reference)")
+    ax.fill_between(x, d["ref"] - d["ref_ci"], d["ref"] + d["ref_ci"], color="k", alpha=0.2, lw=0)
     for n in NS_PROFILE:
         if f"profile_{n}" in d:
-            ax.plot(x, d[f"profile_{n}"], "--", label=f"FD n={n}")
+            ax.plot(x, d[f"profile_{n}"], "--", lw=1, label=f"FD n={n}")
     ax.set_xlabel("$x_1$")
-    ax.set_ylabel(f"$u(x_1, {d['points'][0, 1]})$")
-    ax.set_title("Profil au-dessus des dents")
-    ax.legend(fontsize=8)
+    ax.set_ylabel(f"$u(x_1, {d['points'][0, 1]:g})$")
+    ax.legend(frameon=False)
+    fig.tight_layout()
     save_fig(fig, "c2_comb_profile")
 
 
