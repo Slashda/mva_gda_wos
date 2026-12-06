@@ -337,7 +337,7 @@ def estimate_gradient_snr(
 
 def run_experiment_n3(fig_dir: Path) -> None:
     print("\n--- Running Experiment N3 (Narrow Corridor Breakdown) ---")
-    widths = [0.36, 0.24, 0.16, 0.11]
+    widths = [0.36, 0.27, 0.24, 0.16, 0.11]
     n_walks_eval = 256
     n_trials_nav = 12
 
@@ -383,8 +383,11 @@ def run_experiment_n3(fig_dir: Path) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.6))
 
     # Panel 1: Visual illustration of success (W = 0.36) vs failure (W = 0.11)
+    # Left panel: 3 stacked corridors (Wide, Transition W=0.30, Narrow)
+    show_widths = [0.36, 0.27, 0.11]
+    y_offsets = [0.24, -0.15, -0.42]  # centres en y = 0.74, 0.35 et 0.08
     ax0 = axes[0]
-    for idx_show, (W_show, y_offset) in enumerate([(0.36, 0.21), (0.11, -0.22)]):
+    for idx_show, (W_show, y_offset) in enumerate(zip(show_widths, y_offsets)):
         meta_s, paths_s = sample_paths[W_show]
         x_min, x_max = meta_s["x_bounds"]
         rect = patches.Rectangle(
@@ -406,14 +409,19 @@ def run_experiment_n3(fig_dir: Path) -> None:
             c = "#1b9e77" if p_res["status"] == "goal" else "#d95f02"
             ax0.plot(p[:, 0], p[:, 1] + y_offset, color=c, lw=1.6, alpha=0.85, zorder=4)
 
-        ax0.text(0.5, 0.5 + W_show / 2 + y_offset + 0.025, f"Corridor $W={W_show:.2f}$ (green=goal, orange=fail)", ha="center", fontsize=9, fontweight="bold")
+        title_corridor = (
+            f"Corridor $W={W_show:.2f}$ (green=goal, orange=fail)"
+            if idx_show == 0
+            else f"Corridor $W={W_show:.2f}$"
+        )
+        ax0.text(0.5, 0.5 + W_show / 2 + y_offset + 0.02, title_corridor, ha="center", fontsize=8.5, fontweight="bold")
 
-    ax0.set_xlim(0.08, 0.92)
-    ax0.set_ylim(0.11, 0.95)
-    ax0.set_aspect("equal")
+    ax0.set_xlim(0.09, 0.91)
+    ax0.set_ylim(0.01, 0.99)
     ax0.set_xticks([])
     ax0.set_yticks([])
-    ax0.set_title("Trajectories: Wide vs. Narrow Corridor")
+    ax0.set_title("Trajectories Across Corridor Widths")
+
 
     # Panel 2: Exponential decay of Gradient SNR along corridor
     ax1 = axes[1]
@@ -450,7 +458,7 @@ def run_experiment_n3(fig_dir: Path) -> None:
 
 
 if __name__ == "__main__":
-    figures_dir = ROOT_DIR / "figures"
+    figures_dir = ROOT_DIR / "figures/C"
     figures_dir.mkdir(parents=True, exist_ok=True)
 
     run_experiment_n1(figures_dir)
