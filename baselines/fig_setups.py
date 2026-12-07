@@ -1,4 +1,4 @@
-"""Figure des problèmes test (2 x 2, une colonne) : python baselines/fig_setups.py -> figures/setups.pdf
+"""Figure des problèmes test (2 x 2, une colonne) : python baselines/fig_setups.py -> figures/A/setups.pdf
 
 (a) C1 : disque, alpha variable, 50 points de requête (mêmes points que exp_c1).
 (b) C2 : peigne (4 dents, w = 0,02), nœuds de la grille FD n = 17, ligne y = 0,55.

@@ -9,7 +9,8 @@ import numpy as np
 BASELINES_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASELINES_DIR)
 RESULTS_DIR = os.path.join(BASELINES_DIR, "results")
-FIG_DIR = os.path.join(ROOT_DIR, "figures")
+FIG_DIR = os.path.join(ROOT_DIR, "figures", "A")          # figures de la piste A
+STYLE_FILE = os.path.join(ROOT_DIR, "figures", "style.mplstyle")   # style commun, s'il existe
 
 # Pour pouvoir importer wos.core (commun) depuis baselines/.
 if ROOT_DIR not in sys.path:
@@ -146,7 +147,7 @@ def apply_style():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    style = os.path.join(FIG_DIR, "style.mplstyle")
+    style = STYLE_FILE
     if os.path.exists(style):
         plt.style.use(style)
     return plt

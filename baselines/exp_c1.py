@@ -7,8 +7,8 @@ Deux problèmes :
     La solution fabriquée est définie dans tout le plan : seule la SDF change.
 
 python baselines/exp_c1.py [--plot-only] [--problem stratified|manufactured_disk]
-Sorties : results/c1_<pb>.npz, results/c1_<pb>_table.md, figures/c1_<pb>_error_time.pdf,
-figures/c1_<pb>_time_vs_M.pdf.
+Sorties : results/c1_<pb>.npz, results/c1_<pb>_table.md, figures/A/c1_<pb>_error_time.pdf,
+figures/A/c1_<pb>_time_vs_M.pdf.
 """
 import argparse
 import dataclasses
