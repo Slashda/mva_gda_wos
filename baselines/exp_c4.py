@@ -19,7 +19,7 @@ from utils import timer, save_results, load_results, parse_cli, apply_style, sav
 from fd import solve_fd, gradient, evaluate  # noqa: E402
 from navigation.harmonic_nav import make_corridor_problem, navigate_robot  # noqa: E402
 
-WIDTHS = [0.36, 0.24, 0.16, 0.11, 0.05]   # largeurs de N3, + 0,05 (limite de FD en double précision)
+WIDTHS = [0.36, 0.27, 0.24, 0.16, 0.11, 0.05]   # largeurs de N3, + 0,05 (limite de FD en double précision)
 NS = [16, 32, 64, 128, 256]
 OFFSETS = np.linspace(-0.3, 0.3, 5)       # départs décalés de offset * W autour de l'axe
 BBOX = (0.0, 1.0, 0.0, 1.0)
