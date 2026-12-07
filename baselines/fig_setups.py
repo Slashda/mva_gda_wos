@@ -1,8 +1,8 @@
 """Figure des problèmes test (2 x 2, une colonne) : python baselines/fig_setups.py -> figures/setups.pdf
 
 (a) C1 : disque, alpha variable, 50 points de requête (mêmes points que exp_c1).
-(b) C3 : disque chauffé, point (0,8 ; 0), une marche WoS.
-(c) C2 : peigne (4 dents, w = 0,02), nœuds de la grille FD n = 17, ligne y = 0,55.
+(b) C2 : peigne (4 dents, w = 0,02), nœuds de la grille FD n = 17, ligne y = 0,55.
+(c) C3 : disque chauffé, point (0,8 ; 0), une marche WoS.
 (d) C4 : couloir droit de N3 (W = 0,11), but, 5 départs, nœuds de la grille n = 16.
 """
 import numpy as np
@@ -85,7 +85,7 @@ def _readable_seed(sdf, x0, n_lo=4, n_hi=5):
     return 0
 
 
-def panel_b(ax, seed=None):
+def panel_b(ax, seed=None, letter="c"):
     p = heated_disk()
     x0 = np.array(X0_B)
     X, Y, D = _field(p.sdf, (-1, 1, -1, 1))
@@ -99,11 +99,11 @@ def panel_b(ax, seed=None):
     ax.plot(path[:, 0], path[:, 1], "-", color=WOS, lw=0.5, zorder=4)
     ax.scatter(path[1:, 0], path[1:, 1], s=1.5, color=WOS, linewidths=0, zorder=4)
     ax.scatter([x0[0]], [x0[1]], marker="*", s=30, color=PTS, linewidths=0, zorder=5)
-    _setup(ax, "b", (-1.04, 1.04, -1.04, 1.04))
+    _setup(ax, letter, (-1.04, 1.04, -1.04, 1.04))
     return seed, len(radii)
 
 
-def panel_c(ax):
+def panel_c(ax, letter="b"):
     p = comb(exp_c2.W, exp_c2.N_TEETH)
     X, Y, _ = _field(p.sdf, (-0.05, 1.05, -0.05, 1.05))   # déborde du carré : contour 0 bien défini
     P = np.stack([X.ravel(), Y.ravel()], 1)
@@ -113,7 +113,7 @@ def panel_c(ax):
     ax.contourf(X, Y, np.where(sq <= 0, teeth, 1.0), levels=[-10, 0], colors=[HOT], zorder=2)
     xs, _ = _grid_nodes(ax, 17)
     ax.plot([0, 1], [exp_c2.Y_LINE] * 2, ls=(0, (2, 2)), color="k", lw=0.5, zorder=4)
-    _setup(ax, "c", (-0.06, 1.02, -0.02, 1.10))
+    _setup(ax, letter, (-0.06, 1.02, -0.02, 1.10))
     # vérification : aucun nœud de la grille n = 17 dans une dent
     Xn, Yn = np.meshgrid(xs, xs, indexing="ij")
     inside = p.sdf_teeth(np.stack([Xn.ravel(), Yn.ravel()], 1)) < 0
@@ -140,12 +140,12 @@ def main():
     plt = apply_style()
     fig, axs = plt.subplots(2, 2, figsize=(3.3, 3.3))
     panel_a(axs[0, 0])
-    seed, nsteps = panel_b(axs[0, 1])
-    n_in_teeth = panel_c(axs[1, 0])
+    n_in_teeth = panel_c(axs[0, 1], letter="b")   # (b) C2 : peigne
+    seed, nsteps = panel_b(axs[1, 0], letter="c")  # (c) C3 : disque chauffé
     n_across, n_inside = panel_d(axs[1, 1])
     fig.subplots_adjust(left=0.01, right=0.99, bottom=0.01, top=0.99, wspace=0.06, hspace=0.06)
     save_fig(fig, "setups")
-    print(f"(b) graine {seed}, {nsteps} cercles ; (c) nœuds n=17 dans une dent : {n_in_teeth} ; "
+    print(f"(b) nœuds n=17 dans une dent : {n_in_teeth} ; (c) graine {seed}, {nsteps} cercles ; "
           f"(d) rangées de nœuds dans la largeur du couloir : {n_across}, nœuds intérieurs : {n_inside}")
 
 
